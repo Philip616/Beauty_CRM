@@ -9,6 +9,7 @@ from src.models.database import engine, Base
 from src.models.patient import Patient
 from src.models.visit_record import VisitRecord
 from src.models.appointment import Appointment
+from src.models.skin_analysis import SkinAnalysis
 
 def init_db():
     print("Creating database tables...")

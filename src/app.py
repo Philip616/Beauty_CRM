@@ -7,6 +7,7 @@ import gradio as gr
 from src.ui.patient_tab import patient_tab_ui, refresh_patient_list
 from src.ui.visit_tab import visit_tab_ui, refresh_patient_choices as visit_refresh_patient_choices
 from src.ui.calendar_tab import calendar_tab_ui, refresh_patient_choices as calendar_refresh_patient_choices, fetch_daily_appointments
+from src.ui.analysis_tab import analysis_tab_ui, refresh_patient_choices as analysis_refresh_patient_choices
 
 def create_app():
     with gr.Blocks(title="Beauty Clinic CRM", theme=gr.themes.Soft()) as demo:
@@ -22,8 +23,8 @@ def create_app():
             with gr.TabItem("📸 Visit & Image Records") as tab_visit:
                 patient_dropdown_visit, visit_list_df = visit_tab_ui()
                 
-            with gr.TabItem("✨ AI Skin Analysis"):
-                gr.Markdown("AI Skin Analysis UI will be implemented here.")
+            with gr.TabItem("✨ AI Skin Analysis") as tab_analysis:
+                patient_dropdown_analysis = analysis_tab_ui()
                 
         # Refresh on tab select
         tab_patient.select(fn=refresh_patient_list, outputs=patient_list_df)
@@ -38,6 +39,7 @@ def create_app():
             return dropdown_update, apts, today_str
             
         tab_calendar.select(fn=on_calendar_select, outputs=[patient_dropdown_calendar, calendar_list_df, view_date_input])
+        tab_analysis.select(fn=analysis_refresh_patient_choices, outputs=patient_dropdown_analysis)
                 
     return demo
 
