@@ -19,5 +19,7 @@ coverage.xml
 .pytest_cache/
 .env
 .DS_Store
-.specs
-
+specs/
+.agent/
+.agents/
+.specify/
