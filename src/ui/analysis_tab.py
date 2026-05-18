@@ -4,96 +4,113 @@ from src.services.visit_service import VisitService
 from src.services.patient_service import PatientService
 from src.models.database import SessionLocal
 
+
 def get_services():
     db = SessionLocal()
     return PatientService(db), VisitService(db), AnalysisService(db)
+
 
 def refresh_patient_choices():
     ps, _, _ = get_services()
     patients = ps.list_patients()
     ps.db.close()
-    
-    choices = [(f"{p['name']} ({p['phone']})", p['id']) for p in patients]
+    choices = [(f"{p['name']} ({p['phone']})", p["id"]) for p in patients]
     return gr.update(choices=choices)
+
 
 def get_visits_for_dropdown(patient_id):
     if not patient_id:
         return gr.update(choices=[])
-        
+
     _, vs, _ = get_services()
     visits = vs.get_visits_for_patient(patient_id)
     vs.db.close()
-    
-    choices = [(f"Visit on {v['visit_date'][:10]} - {v['notes'][:20]}...", v['id']) for v in visits]
+
+    choices = []
+    for v in visits:
+        date_str = v["visit_date"][:10]
+        time_str = v["visit_date"][11:16] if len(v["visit_date"]) > 10 else ""
+        notes_preview = (v["notes"][:20] + "...") if v.get("notes") else "（無備註）"
+        label = f"{date_str} {time_str}　{notes_preview}"
+        choices.append((label, v["id"]))
     return gr.update(choices=choices)
+
 
 def analyze_image(visit_id, image_path):
     if not visit_id or not image_path:
-        return "Error: Please select a visit and provide an image.", None, None, None, ""
-        
+        return (
+            "❌ 錯誤：請選擇訪問紀錄並提供照片。",
+            None,
+            None,
+            None,
+            "",
+        )
+
     _, _, analysis_service = get_services()
-    
-    status = "Analyzing... this might take a few seconds."
-    
-    # We call analyze_visit_image which does both CV and LLM
     result = analysis_service.analyze_visit_image(visit_id, image_path)
     analysis_service.db.close()
-    
+
     if not result:
-        return "Error analyzing image.", None, None, None, ""
-        
-    # Read metrics
-    metrics_str = "\n".join([f"{k}: {v}" for k, v in result['cv_metrics'].items()]) if result.get('cv_metrics') else "No metrics"
-    
-    return (
-        f"Success: Analysis ID {result['id']} completed.",
-        result['original_image_path'],
-        result['processed_image_path'],
-        metrics_str,
-        result['llm_evaluation']
+        return "❌ 分析失敗，請稍後再試。", None, None, None, ""
+
+    metrics_str = (
+        "\n".join([f"{k}: {v}" for k, v in result["cv_metrics"].items()])
+        if result.get("cv_metrics")
+        else "無指標資料"
     )
+
+    return (
+        f"✅ 分析完成！",
+        result["original_image_path"],
+        result["processed_image_path"],
+        metrics_str,
+        result["llm_evaluation"],
+    )
+
 
 def analysis_tab_ui():
     with gr.Row():
         with gr.Column(scale=1):
-            gr.Markdown("### Automated Skin Analysis")
-            
-            patient_dropdown = gr.Dropdown(label="1. Select Patient", choices=[])
-            refresh_btn = gr.Button("↻ Refresh Data", size="sm")
-            
-            visit_dropdown = gr.Dropdown(label="2. Select Visit", choices=[])
-            
-            image_input = gr.Image(label="3. Upload or Capture Photo", sources=["upload", "clipboard", "webcam"], type="filepath")
-            
-            analyze_btn = gr.Button("Analyze Skin", variant="primary")
+            gr.Markdown("### 肌膚 AI 分析")
+
+            patient_dropdown = gr.Dropdown(label="1. 選擇病患", choices=[])
+            refresh_btn = gr.Button("↻ 重新整理", size="sm")
+
+            visit_dropdown = gr.Dropdown(label="2. 選擇訪問紀錄", choices=[])
+
+            image_input = gr.Image(
+                label="3. 上傳或拍攝照片",
+                sources=["upload", "clipboard", "webcam"],
+                type="filepath",
+            )
+
+            analyze_btn = gr.Button("開始分析", variant="primary")
             status_output = gr.Markdown("")
-            
+
         with gr.Column(scale=2):
-            gr.Markdown("### Results")
+            gr.Markdown("### 分析結果")
             with gr.Row():
-                orig_img = gr.Image(label="Original Image", interactive=False)
-                proc_img = gr.Image(label="Processed Image (Glare Reduced / Enhanced)", interactive=False)
-                
-            metrics_output = gr.Textbox(label="CV Metrics", lines=3, interactive=False)
-            llm_output = gr.Textbox(label="AI Assessment & Recommendations", lines=6, interactive=False)
-            
-    # Events
-    refresh_btn.click(
-        refresh_patient_choices,
-        inputs=[],
-        outputs=[patient_dropdown]
-    )
-    
+                orig_img = gr.Image(label="原始照片", interactive=False)
+                proc_img = gr.Image(
+                    label="處理後照片（降光暈 / 增強）",
+                    interactive=False,
+                )
+
+            metrics_output = gr.Textbox(label="電腦視覺指標", lines=3, interactive=False)
+            llm_output = gr.Textbox(
+                label="AI 評估與建議", lines=6, interactive=False
+            )
+
+    refresh_btn.click(refresh_patient_choices, inputs=[], outputs=[patient_dropdown])
+
     patient_dropdown.change(
-        get_visits_for_dropdown,
-        inputs=[patient_dropdown],
-        outputs=[visit_dropdown]
+        get_visits_for_dropdown, inputs=[patient_dropdown], outputs=[visit_dropdown]
     )
-    
+
     analyze_btn.click(
         analyze_image,
         inputs=[visit_dropdown, image_input],
-        outputs=[status_output, orig_img, proc_img, metrics_output, llm_output]
+        outputs=[status_output, orig_img, proc_img, metrics_output, llm_output],
     )
-    
+
     return patient_dropdown

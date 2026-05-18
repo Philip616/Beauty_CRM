@@ -91,6 +91,14 @@ class AnalysisService:
         analyses = self.db.query(SkinAnalysis).filter(SkinAnalysis.visit_id == v_uid).order_by(SkinAnalysis.created_at.desc()).all()
         return [self._to_dict(a) for a in analyses]
 
+    def get_analyses_for_patient(self, patient_id: str) -> list[Dict]:
+        try:
+            p_uid = uuid.UUID(patient_id)
+        except ValueError:
+            return []
+        analyses = self.db.query(SkinAnalysis).join(VisitRecord).filter(VisitRecord.patient_id == p_uid).order_by(SkinAnalysis.created_at.desc()).all()
+        return [self._to_dict(a) for a in analyses]
+
     def _to_dict(self, analysis: SkinAnalysis) -> Dict:
         return {
             "id": str(analysis.id),

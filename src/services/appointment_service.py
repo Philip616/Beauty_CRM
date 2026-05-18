@@ -53,6 +53,25 @@ class AppointmentService:
             
         return result
         
+    def get_patient_appointments(self, patient_id: str) -> List[Dict]:
+        """Get all appointments for a patient regardless of date"""
+        try:
+            p_uid = uuid.UUID(patient_id)
+        except ValueError:
+            return []
+        appointments = self.db.query(Appointment, Patient).join(
+            Patient, Appointment.patient_id == Patient.id
+        ).filter(
+            Appointment.patient_id == p_uid
+        ).order_by(Appointment.appointment_time.desc()).all()
+        result = []
+        for apt, pat in appointments:
+            apt_dict = self._to_dict(apt)
+            apt_dict["patient_name"] = pat.name
+            apt_dict["patient_phone"] = pat.phone
+            result.append(apt_dict)
+        return result
+
     def update_status(self, appointment_id: str, status: str) -> Optional[Dict]:
         try:
             a_uid = uuid.UUID(appointment_id)
