@@ -5,6 +5,7 @@ from src.services.visit_service import VisitService
 from src.services.patient_service import PatientService
 from src.services.appointment_service import AppointmentService
 from src.models.database import SessionLocal
+from src.utils.cv_utils import format_cv_metrics_for_display
 
 
 def _get_db():
@@ -82,11 +83,7 @@ def analyze_image(patient_id, appointment_id, image_path):
     if not result:
         return "❌ 分析失敗，請稍後再試。", None, None, None, ""
 
-    metrics_str = (
-        "\n".join([f"{k}: {v}" for k, v in result["cv_metrics"].items()])
-        if result.get("cv_metrics")
-        else "無指標資料"
-    )
+    metrics_str = format_cv_metrics_for_display(result.get("cv_metrics"))
 
     return (
         f"✅ 分析完成！分析結果已自動記錄至 {apt_date} 的訪問紀錄。",

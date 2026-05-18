@@ -5,6 +5,7 @@ from src.services.visit_service import VisitService
 from src.services.patient_service import PatientService
 from src.services.analysis_service import AnalysisService
 from src.models.database import SessionLocal
+from src.utils.cv_utils import format_cv_metrics_for_display
 
 
 def get_analysis_service():
@@ -170,10 +171,8 @@ def load_analysis_by_id(patient_id, analysis_id):
     for a in analyses:
         if str(a["id"]) == str(analysis_id):
             img_path = a.get("processed_image_path") or a.get("original_image_path")
-            metrics = ""
-            if a.get("cv_metrics"):
-                metrics = "\n".join([f"{k}: {v}" for k, v in a["cv_metrics"].items()])
-            return img_path, metrics, a.get("llm_evaluation") or ""
+            metrics_str = format_cv_metrics_for_display(a.get("cv_metrics"))
+            return img_path, metrics_str, a.get("llm_evaluation") or ""
     return None, "", ""
 
 

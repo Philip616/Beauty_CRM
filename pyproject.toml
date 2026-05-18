@@ -10,5 +10,6 @@ dependencies = [
     "opencv-python-headless>=4.13.0.92",
     "pandas>=2.0.0,<3.0.0",
     "pytest>=9.0.3",
+    "scikit-learn>=1.4.0",
     "sqlalchemy>=2.0.49",
 ]
