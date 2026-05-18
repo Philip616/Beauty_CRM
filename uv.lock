@@ -108,6 +108,7 @@ dependencies = [
     { name = "google-genai" },
     { name = "gradio" },
     { name = "opencv-python-headless" },
+    { name = "pandas" },
     { name = "pytest" },
     { name = "sqlalchemy" },
 ]
@@ -117,6 +118,7 @@ requires-dist = [
     { name = "google-genai", specifier = ">=2.4.0" },
     { name = "gradio", specifier = ">=6.14.0" },
     { name = "opencv-python-headless", specifier = ">=4.13.0.92" },
+    { name = "pandas", specifier = ">=3.0.3" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "sqlalchemy", specifier = ">=2.0.49" },
 ]

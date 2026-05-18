@@ -1,6 +1,6 @@
 import gradio as gr
 import uuid
-from datetime import timezone
+import pandas as pd
 from src.services.visit_service import VisitService
 from src.services.patient_service import PatientService
 from src.models.database import SessionLocal
@@ -21,26 +21,30 @@ def refresh_patient_choices():
 
 def log_new_visit(patient_id, notes):
     if not patient_id:
-        return "Error: Please select a patient.", refresh_visit_list(patient_id)
+        return "Error: Please select a patient.", refresh_visit_history(patient_id)
         
     service = get_visit_service()
     visit = service.log_visit(patient_id, notes)
     service.db.close()
     
     if visit:
-        return f"Success: Visit logged for patient at {visit['visit_date']}!", refresh_visit_list(patient_id)
-    return "Error: Could not log visit.", refresh_visit_list(patient_id)
+        return f"Success: Visit logged for patient at {visit['visit_date']}!", refresh_visit_history(patient_id)
+    return "Error: Could not log visit.", refresh_visit_history(patient_id)
 
-def refresh_visit_list(patient_id):
+def refresh_visit_history(patient_id):
+    cols = ["ID", "Date", "Notes"]
     if not patient_id:
-        return []
+        return pd.DataFrame(columns=cols)
         
     service = get_visit_service()
-    visits = service.get_visits_for_patient(patient_id)
+    visits = service.get_patient_visits(patient_id)
     service.db.close()
     
-    # Simple list for now. Timezone is UTC from DB
-    return [[v['id'], v['visit_date'], v['notes']] for v in visits]
+    if not visits:
+        return pd.DataFrame(columns=cols)
+        
+    data = [[v['id'], v['visit_date'][:10], v['notes'] or ""] for v in visits]
+    return pd.DataFrame(data, columns=cols)
 
 def visit_tab_ui():
     with gr.Row():
@@ -63,8 +67,7 @@ def visit_tab_ui():
             gr.Markdown("### Patient Visit History")
             visit_list = gr.Dataframe(
                 headers=["Visit ID", "Date (UTC)", "Notes"],
-                interactive=False,
-                wrap=True
+                value=pd.DataFrame(columns=["Visit ID", "Date (UTC)", "Notes"])
             )
             
             gr.Markdown("### Side-by-Side Historical Comparison")
@@ -79,7 +82,7 @@ def visit_tab_ui():
     )
     
     patient_dropdown.change(
-        refresh_visit_list,
+        refresh_visit_history,
         inputs=[patient_dropdown],
         outputs=[visit_list]
     )
