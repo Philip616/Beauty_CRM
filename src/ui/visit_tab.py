@@ -1,6 +1,7 @@
 import gradio as gr
 import pandas as pd
 import datetime
+
 from src.services.visit_service import VisitService
 from src.services.patient_service import PatientService
 from src.services.analysis_service import AnalysisService
@@ -72,8 +73,6 @@ def load_visit_notes(visit_id):
     if not visit_id:
         return ""
     vs = get_visit_service()
-    visits = vs.get_visits_for_patient.__self__ if hasattr(vs.get_visits_for_patient, '__self__') else None
-    # Directly query by ID
     from src.models.visit_record import VisitRecord
     import uuid
     try:

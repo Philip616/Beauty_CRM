@@ -1,5 +1,9 @@
 import os
 import sys
+from dotenv import load_dotenv
+
+# 載入專案根目錄的 .env 設定檔
+load_dotenv()
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -12,11 +16,12 @@ from src.ui.visit_tab import (
 from src.ui.calendar_tab import (
     calendar_tab_ui,
     refresh_patient_choices as calendar_refresh_patient_choices,
+    refresh_view_patient_choices as calendar_refresh_view_patient_choices,
     fetch_daily_appointments,
 )
 from src.ui.analysis_tab import (
     analysis_tab_ui,
-    refresh_patient_choices as analysis_refresh_patient_choices,
+    refresh_analysis_tab,
 )
 
 
@@ -38,7 +43,7 @@ def create_app():
                 ) = calendar_tab_ui()
 
             with gr.TabItem("✨ AI 肌膚分析") as tab_analysis:
-                patient_dropdown_analysis = analysis_tab_ui()
+                patient_dropdown_analysis, apt_dropdown_analysis = analysis_tab_ui()
 
             with gr.TabItem("📸 訪問與影像紀錄") as tab_visit:
                 patient_dropdown_visit, visit_list_df = visit_tab_ui()
@@ -64,16 +69,18 @@ def create_app():
         )
 
         tab_analysis.select(
-            fn=analysis_refresh_patient_choices,
-            outputs=patient_dropdown_analysis,
+            fn=refresh_analysis_tab,
+            inputs=[patient_dropdown_analysis],
+            outputs=[patient_dropdown_analysis, apt_dropdown_analysis],
         )
 
         def on_calendar_select():
             import datetime
             today_str = datetime.datetime.now().strftime("%Y-%m-%d")
-            dropdown_update = calendar_refresh_patient_choices()
+            patient_choices = calendar_refresh_patient_choices()
+            view_choices = calendar_refresh_view_patient_choices()
             apts_df, apt_ids = fetch_daily_appointments(today_str)
-            return dropdown_update, dropdown_update, apts_df, today_str, apt_ids
+            return patient_choices, view_choices, apts_df, today_str, apt_ids
 
         tab_calendar.select(
             fn=on_calendar_select,

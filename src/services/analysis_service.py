@@ -61,11 +61,15 @@ class AnalysisService:
             print(f"Chromophore separation error: {e}")
             cv_metrics["chromophore_error"] = str(e)
 
-        # 2. LLM Analysis (Use processed image if available)
-        context = f"Patient notes: {visit.notes}" if visit.notes else ""
-        llm_result = analyze_skin_with_llm(processed_image_path, context)
+        # 3. LLM Analysis (Use processed image if available; pass cv_metrics for prompt enrichment)
+        context = f"病患備註：{visit.notes}" if visit.notes else ""
+        llm_result = analyze_skin_with_llm(
+            processed_image_path,
+            additional_context=context,
+            cv_metrics=cv_metrics if cv_metrics and "error" not in cv_metrics else None,
+        )
 
-        # 3. Save to DB
+        # 4. Save to DB
         analysis = SkinAnalysis(
             visit_id=v_uid,
             original_image_path=stored_original_path,

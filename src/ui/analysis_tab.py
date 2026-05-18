@@ -94,16 +94,23 @@ def analyze_image(patient_id, appointment_id, image_path):
     )
 
 
+def refresh_analysis_tab(selected_patient_id):
+    """當選取『AI 肌膚分析』分頁時，同時重新整理病患列表與該病患最新的預約日期，解決無須重新整理網頁的問題"""
+    patient_choices = refresh_patient_choices()
+    apt_choices = get_appointments_for_dropdown(selected_patient_id)
+    return patient_choices, apt_choices
+
+
 def analysis_tab_ui():
     with gr.Row():
         with gr.Column(scale=1):
             gr.Markdown("### 肌膚 AI 分析")
             gr.Markdown("*選取病患與對應預約日期，上傳照片後分析結果將自動記錄至該日訪問紀錄*")
 
-            patient_dropdown = gr.Dropdown(label="1. 選擇病患", choices=[])
+            patient_dropdown = gr.Dropdown(label="1. 選擇病患", choices=[], allow_custom_value=True)
             refresh_btn = gr.Button("↻ 重新整理", size="sm")
 
-            apt_dropdown = gr.Dropdown(label="2. 選擇預約日期", choices=[])
+            apt_dropdown = gr.Dropdown(label="2. 選擇預約日期", choices=[], allow_custom_value=True)
 
             image_input = gr.Image(
                 label="3. 上傳或拍攝照片",
@@ -137,4 +144,4 @@ def analysis_tab_ui():
         outputs=[status_output, orig_img, proc_img, metrics_output, llm_output],
     )
 
-    return patient_dropdown
+    return patient_dropdown, apt_dropdown

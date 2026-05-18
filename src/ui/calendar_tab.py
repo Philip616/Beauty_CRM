@@ -26,6 +26,15 @@ def refresh_patient_choices():
     return gr.update(choices=choices)
 
 
+def refresh_view_patient_choices():
+    """專門為篩選下拉選單提供的選項，預設加上『顯示全部預約』項目"""
+    service = get_patient_service()
+    patients = service.list_patients()
+    service.db.close()
+    choices = [("✨ 顯示全部預約", "")] + [(f"{p['name']} ({p['phone']})", p["id"]) for p in patients]
+    return gr.update(choices=choices)
+
+
 def _timestamp_to_date(val) -> str:
     if not val:
         return datetime.datetime.now().strftime("%Y-%m-%d")
@@ -131,7 +140,7 @@ def calendar_tab_ui():
             with gr.Column(scale=1):
                 gr.Markdown("### 新增預約")
 
-                patient_dropdown = gr.Dropdown(label="選擇病患", choices=[])
+                patient_dropdown = gr.Dropdown(label="選擇病患", choices=[], allow_custom_value=True)
                 refresh_patients_btn = gr.Button("↻ 重新整理病患清單", size="sm")
 
                 date_input = gr.DateTime(label="選擇日期", include_time=False)
@@ -144,7 +153,9 @@ def calendar_tab_ui():
             with gr.Column(scale=2):
                 gr.Markdown("### 預約行事曆")
                 with gr.Row():
-                    view_patient_dropdown = gr.Dropdown(label="篩選病患（顯示全部預約）", choices=[], scale=2)
+                    view_patient_dropdown = gr.Dropdown(
+                        label="篩選病患（顯示全部預約）", choices=[], scale=2, allow_custom_value=True
+                    )
                     view_date_input = gr.DateTime(label="查看單日", include_time=False, scale=2)
                     view_btn = gr.Button("查看單日預約", scale=1)
 
@@ -165,7 +176,7 @@ def calendar_tab_ui():
 
         # Events
         refresh_patients_btn.click(refresh_patient_choices, inputs=[], outputs=[patient_dropdown])
-        refresh_patients_btn.click(refresh_patient_choices, inputs=[], outputs=[view_patient_dropdown])
+        refresh_patients_btn.click(refresh_view_patient_choices, inputs=[], outputs=[view_patient_dropdown])
 
         schedule_btn.click(
             schedule_new_appointment,

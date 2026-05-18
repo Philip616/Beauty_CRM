@@ -1,0 +1,15 @@
+[MESSAGES CONTROL]
+# Disable noisy or irrelevant checks for this project
+disable =
+    missing-module-docstring,
+    missing-class-docstring,
+    missing-function-docstring,
+    too-few-public-methods,
+    import-outside-toplevel,
+    broad-exception-caught,
+
+[FORMAT]
+max-line-length = 120
+
+[DESIGN]
+max-args = 10
