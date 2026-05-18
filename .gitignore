@@ -23,4 +23,5 @@ specs/
 .agent/
 .agents/
 .specify/
-beauty_crm.db
+*.db
+data/

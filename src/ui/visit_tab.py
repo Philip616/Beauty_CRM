@@ -37,19 +37,69 @@ def _ts_to_date(val) -> str:
         return str(val)[:10]
 
 
-def log_new_visit(patient_id, notes):
+def get_visits_with_analysis(patient_id):
+    """Return dropdown choices: all visits that have at least one AI analysis."""
     if not patient_id:
-        return "錯誤：請選擇病患。", gr.update()
-    service = get_visit_service()
-    visit = service.log_visit(patient_id, notes)
-    service.db.close()
-    if visit:
-        return f"✅ 成功：已新增 {visit['visit_date'][:10]} 的訪問紀錄！", gr.update()
-    return "❌ 錯誤：無法新增訪問紀錄。", gr.update()
+        return gr.update(choices=[])
+
+    vs = get_visit_service()
+    visits = vs.get_visits_for_patient(patient_id)
+    vs.db.close()
+
+    an = get_analysis_service()
+    analyses = an.get_analyses_for_patient(patient_id)
+    an.db.close()
+
+    visit_ids_with_analysis = {str(a["visit_id"]) for a in analyses}
+
+    choices = []
+    for v in visits:
+        vid = str(v["id"])
+        has_analysis = vid in visit_ids_with_analysis
+        date_str = v["visit_date"][:10]
+        time_str = v["visit_date"][11:16] if len(v["visit_date"]) > 10 else ""
+        notes_preview = (v["notes"][:20] + "...") if v.get("notes") else "（尚無備注）"
+        tag = "🔬 " if has_analysis else ""
+        label = f"{tag}{date_str} {time_str}　{notes_preview}"
+        choices.append((label, vid))
+
+    return gr.update(choices=choices)
+
+
+def load_visit_notes(visit_id):
+    """Load existing notes for a visit to pre-fill the textarea."""
+    if not visit_id:
+        return ""
+    vs = get_visit_service()
+    visits = vs.get_visits_for_patient.__self__ if hasattr(vs.get_visits_for_patient, '__self__') else None
+    # Directly query by ID
+    from src.models.visit_record import VisitRecord
+    import uuid
+    try:
+        v_uid = uuid.UUID(visit_id)
+    except Exception:
+        vs.db.close()
+        return ""
+    record = vs.db.query(VisitRecord).filter(VisitRecord.id == v_uid).first()
+    notes = record.notes or "" if record else ""
+    vs.db.close()
+    return notes
+
+
+def save_visit_notes(visit_id, notes):
+    """Save/update notes for the selected visit."""
+    if not visit_id:
+        return "❌ 錯誤：請先選擇一筆訪問紀錄。"
+    vs = get_visit_service()
+    result = vs.update_notes(visit_id, notes)
+    vs.db.close()
+    if result:
+        return "✅ 備注已儲存。"
+    return "❌ 錯誤：無法儲存備注。"
 
 
 def fetch_visit_history(patient_id, date_ts):
-    cols = ["日期", "時間", "筆記", "照片數量"]
+    cols = ["日期", "時間", "筆記", "AI 分析"]
     empty = pd.DataFrame(columns=cols).to_html(classes="table table-striped", index=False)
 
     if not patient_id:
@@ -82,11 +132,11 @@ def fetch_visit_history(patient_id, date_ts):
     for v in visits:
         vid = str(v["id"])
         photo_count = visit_photos.get(vid, 0)
-        has_photo = f"✅ {photo_count} 張" if photo_count > 0 else "❌ 無"
+        has_ai = f"🔬 {photo_count} 筆" if photo_count > 0 else "—"
         visit_dt = v["visit_date"]
         date_part = visit_dt[:10]
         time_part = visit_dt[11:16] if len(visit_dt) > 10 else ""
-        data.append([date_part, time_part, v["notes"] or "", has_photo])
+        data.append([date_part, time_part, v["notes"] or "", has_ai])
 
     df = pd.DataFrame(data, columns=cols)
     return df.to_html(classes="table table-striped", index=False)
@@ -104,17 +154,14 @@ def refresh_analysis_choices(patient_id):
     for idx, a in enumerate(analyses, 1):
         created = a.get("created_at", "")
         label = f"#{idx} — {created[:10]} {created[11:16]}" if created else f"#{idx} — 未知時間"
-        # Prefer processed image; fall back to original
         img_path = a.get("processed_image_path") or a.get("original_image_path")
         if img_path:
-            # Store (label, analysis_id) so we can look up details
             choices.append((label, str(a["id"])))
 
     return gr.update(choices=choices), gr.update(choices=choices)
 
 
 def load_analysis_by_id(patient_id, analysis_id):
-    """Load image + metrics + LLM text for a given analysis ID."""
     if not patient_id or not analysis_id:
         return None, "", ""
     service = get_analysis_service()
@@ -132,33 +179,40 @@ def load_analysis_by_id(patient_id, analysis_id):
 
 def visit_tab_ui():
     with gr.Blocks():
-        # Top section: Log visit + View history
+        # ── Section 1: Visit History ─────────────────────────────────
+        gr.Markdown("## 訪問歷程")
         with gr.Row():
             with gr.Column(scale=1):
-                gr.Markdown("### 新增訪問紀錄")
-
                 patient_dropdown = gr.Dropdown(label="選擇病患", choices=[])
                 refresh_patients_btn = gr.Button("↻ 重新整理病患清單", size="sm")
 
-                notes_input = gr.Textbox(label="訪問備註", lines=3)
-                log_btn = gr.Button("新增紀錄", variant="primary")
-                status_output = gr.Markdown("")
-
             with gr.Column(scale=2):
-                gr.Markdown("### 病患訪問歷程")
                 with gr.Row():
                     visit_date_input = gr.DateTime(
-                        label="選擇日期（不選則顯示全部）", include_time=False, scale=3
+                        label="篩選日期（不選則顯示全部）", include_time=False, scale=3
                     )
                     view_visits_btn = gr.Button("查閱", scale=1)
 
-                visit_list = gr.HTML(
-                    value=pd.DataFrame(columns=["日期", "時間", "筆記", "照片數量"]).to_html(
-                        classes="table table-striped", index=False
-                    )
-                )
+        visit_list = gr.HTML(
+            value=pd.DataFrame(columns=["日期", "時間", "筆記", "AI 分析"]).to_html(
+                classes="table table-striped", index=False
+            )
+        )
 
-        # Bottom section: Analysis comparison
+        # ── Section 2: Edit Visit Notes ───────────────────────────────
+        gr.Markdown("---")
+        gr.Markdown("## 編輯訪問備注")
+        gr.Markdown("*🔬 標記表示該紀錄有 AI 分析資料*")
+        with gr.Row():
+            visit_select_dropdown = gr.Dropdown(
+                label="選擇訪問紀錄（含 AI 分析者優先顯示）", choices=[], scale=3
+            )
+            load_notes_btn = gr.Button("載入備注", scale=1)
+        notes_input = gr.Textbox(label="訪問備注", lines=4)
+        save_notes_btn = gr.Button("💾 儲存備注", variant="primary")
+        notes_status = gr.Markdown("")
+
+        # ── Section 3: Analysis Comparison ───────────────────────────
         gr.Markdown("---")
         gr.Markdown("## 分析照片對比")
         gr.Markdown("*選擇上方的病患後，從下方選擇兩筆分析紀錄進行左右比較*")
@@ -175,8 +229,25 @@ def visit_tab_ui():
                 metrics_2 = gr.Textbox(label="CV 指標 2", lines=3, interactive=False)
                 llm_2 = gr.Textbox(label="AI 評估 2", lines=5, interactive=False)
 
-        # — Events —
+        # ── Events ───────────────────────────────────────────────────
         refresh_patients_btn.click(refresh_patient_choices, inputs=[], outputs=[patient_dropdown])
+
+        # When patient changes → refresh visit list, note-edit dropdown, compare dropdowns
+        patient_dropdown.change(
+            fetch_visit_history,
+            inputs=[patient_dropdown, visit_date_input],
+            outputs=[visit_list],
+        )
+        patient_dropdown.change(
+            get_visits_with_analysis,
+            inputs=[patient_dropdown],
+            outputs=[visit_select_dropdown],
+        )
+        patient_dropdown.change(
+            refresh_analysis_choices,
+            inputs=[patient_dropdown],
+            outputs=[compare_dropdown_1, compare_dropdown_2],
+        )
 
         view_visits_btn.click(
             fetch_visit_history,
@@ -184,22 +255,16 @@ def visit_tab_ui():
             outputs=[visit_list],
         )
 
-        patient_dropdown.change(
-            fetch_visit_history,
-            inputs=[patient_dropdown, visit_date_input],
-            outputs=[visit_list],
+        load_notes_btn.click(
+            load_visit_notes,
+            inputs=[visit_select_dropdown],
+            outputs=[notes_input],
         )
 
-        patient_dropdown.change(
-            refresh_analysis_choices,
-            inputs=[patient_dropdown],
-            outputs=[compare_dropdown_1, compare_dropdown_2],
-        )
-
-        log_btn.click(
-            log_new_visit,
-            inputs=[patient_dropdown, notes_input],
-            outputs=[status_output, visit_list],
+        save_notes_btn.click(
+            save_visit_notes,
+            inputs=[visit_select_dropdown, notes_input],
+            outputs=[notes_status],
         )
 
         compare_dropdown_1.change(

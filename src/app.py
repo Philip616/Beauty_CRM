@@ -37,13 +37,13 @@ def create_app():
                     view_patient_dropdown,
                 ) = calendar_tab_ui()
 
-            with gr.TabItem("📸 訪問與影像紀錄") as tab_visit:
-                patient_dropdown_visit, visit_list_df = visit_tab_ui()
-
             with gr.TabItem("✨ AI 肌膚分析") as tab_analysis:
                 patient_dropdown_analysis = analysis_tab_ui()
 
-        # Refresh on tab select
+            with gr.TabItem("📸 訪問與影像紀錄") as tab_visit:
+                patient_dropdown_visit, visit_list_df = visit_tab_ui()
+
+        # ── Tab-select refresh handlers ──────────────────────────────
         def refresh_patient_tab():
             from src.ui.patient_tab import refresh_patient_list as _r, get_service
             html = _r()
@@ -59,7 +59,13 @@ def create_app():
         )
 
         tab_visit.select(
-            fn=visit_refresh_patient_choices, outputs=patient_dropdown_visit
+            fn=visit_refresh_patient_choices,
+            outputs=patient_dropdown_visit,
+        )
+
+        tab_analysis.select(
+            fn=analysis_refresh_patient_choices,
+            outputs=patient_dropdown_analysis,
         )
 
         def on_calendar_select():
@@ -78,10 +84,6 @@ def create_app():
                 view_date_input,
                 apt_ids_state,
             ],
-        )
-
-        tab_analysis.select(
-            fn=analysis_refresh_patient_choices, outputs=patient_dropdown_analysis
         )
 
     return demo
