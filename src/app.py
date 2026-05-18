@@ -40,6 +40,7 @@ def create_app():
                     view_date_input,
                     apt_ids_state,
                     view_patient_dropdown,
+                    calendar_title,
                 ) = calendar_tab_ui()
 
             with gr.TabItem("✨ AI 肌膚分析") as tab_analysis:
@@ -79,8 +80,8 @@ def create_app():
             today_str = datetime.datetime.now().strftime("%Y-%m-%d")
             patient_choices = calendar_refresh_patient_choices()
             view_choices = calendar_refresh_view_patient_choices()
-            apts_df, apt_ids = fetch_daily_appointments(today_str)
-            return patient_choices, view_choices, apts_df, today_str, apt_ids
+            apts_df, apt_ids, title = fetch_daily_appointments(today_str)
+            return patient_choices, view_choices, apts_df, today_str, apt_ids, title
 
         tab_calendar.select(
             fn=on_calendar_select,
@@ -90,6 +91,7 @@ def create_app():
                 calendar_list_df,
                 view_date_input,
                 apt_ids_state,
+                calendar_title,
             ],
         )
 

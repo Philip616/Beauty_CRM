@@ -49,29 +49,29 @@ def schedule_new_appointment(patient_id, apt_date_ts, apt_time, notes):
     date_str = _timestamp_to_date(apt_date_ts)
 
     if not patient_id:
-        df, ids = fetch_daily_appointments(apt_date_ts)
+        df, ids, _ = fetch_daily_appointments(apt_date_ts)
         return "❌ 錯誤：請選擇病患。", df, ids, gr.update()
     if not apt_time:
-        df, ids = fetch_daily_appointments(apt_date_ts)
+        df, ids, _ = fetch_daily_appointments(apt_date_ts)
         return "❌ 錯誤：請選擇時間。", df, ids, gr.update()
 
     try:
         apt_datetime = datetime.datetime.strptime(f"{date_str} {apt_time}", "%Y-%m-%d %H:%M")
     except ValueError:
-        df, ids = fetch_daily_appointments(apt_date_ts)
+        df, ids, _ = fetch_daily_appointments(apt_date_ts)
         return "❌ 錯誤：日期/時間格式不正確。", df, ids, gr.update()
 
     service = get_appointment_service()
     apt = service.schedule_appointment(patient_id, apt_datetime, notes)
     service.db.close()
 
-    df, ids = fetch_daily_appointments(apt_date_ts)
+    df, ids, _ = fetch_daily_appointments(apt_date_ts)
     if apt:
         return f"✅ 成功：已新增預約 {apt_datetime.strftime('%Y-%m-%d %H:%M')}", df, ids, gr.update(value=None)
     return "❌ 錯誤：無法新增預約。", df, ids, gr.update()
 
 
-def _format_apts(apts):
+def _format_apts(apts, include_date=False):
     cols = ["時間", "病患姓名", "電話", "狀態", "備註"]
     if not apts:
         return pd.DataFrame(columns=cols), []
@@ -81,7 +81,10 @@ def _format_apts(apts):
     for apt in apts:
         try:
             dt = datetime.datetime.fromisoformat(apt["appointment_time"])
-            time_str = dt.strftime("%H:%M")
+            if include_date:
+                time_str = dt.strftime("%Y-%m-%d %H:%M")
+            else:
+                time_str = dt.strftime("%H:%M")
         except Exception:
             time_str = str(apt["appointment_time"])
 
@@ -96,16 +99,27 @@ def fetch_daily_appointments(date_ts):
     service = get_appointment_service()
     apts = service.get_daily_appointments(date_str)
     service.db.close()
-    return _format_apts(apts)
+    df, ids = _format_apts(apts, include_date=False)
+    title_markdown = f"### 📅 正在顯示 **{date_str}** 的所有預約紀錄"
+    return df, ids, title_markdown
 
 
 def fetch_patient_appointments(patient_id, date_ts):
     if not patient_id:
         return fetch_daily_appointments(date_ts)
     service = get_appointment_service()
-    apts = service.get_patient_appointments(patient_id)
+    # 獲取該病患的所有歷史與未來預約（不限日期）
+    apts = service.get_patient_appointments(patient_id, None)
     service.db.close()
-    return _format_apts(apts)
+    
+    df, ids = _format_apts(apts, include_date=True)
+    
+    patient_name = "該病患"
+    if apts:
+        patient_name = f"{apts[0]['patient_name']} ({apts[0]['patient_phone']})"
+        
+    title_markdown = f"### 👥 正在顯示 **{patient_name}** 的所有歷史預約紀錄（跨日期）"
+    return df, ids, title_markdown
 
 
 def on_calendar_row_select(evt: gr.SelectData, apt_ids: list):
@@ -123,12 +137,13 @@ def on_calendar_row_select(evt: gr.SelectData, apt_ids: list):
 def update_selected_status(apt_id, new_status, view_patient_id, date_ts):
     """Update the status of the selected appointment."""
     if not apt_id or not new_status:
-        return fetch_patient_appointments(view_patient_id, date_ts) + (gr.update(),)
+        df, ids, title = fetch_patient_appointments(view_patient_id, date_ts)
+        return df, ids, gr.update(), title
     service = get_appointment_service()
     service.update_status(apt_id, new_status)
     service.db.close()
-    df, ids = fetch_patient_appointments(view_patient_id, date_ts)
-    return df, ids, gr.update(value=None)
+    df, ids, title = fetch_patient_appointments(view_patient_id, date_ts)
+    return df, ids, gr.update(value=None), title
 
 
 def calendar_tab_ui():
@@ -159,6 +174,9 @@ def calendar_tab_ui():
                     view_date_input = gr.DateTime(label="查看單日", include_time=False, scale=2)
                     view_btn = gr.Button("查看單日預約", scale=1)
 
+                # 新增：動態檢視模式標題
+                calendar_title = gr.Markdown("### 📅 正在顯示單日預約")
+
                 gr.Markdown("*點擊任一列選取預約，再使用下方選單更改狀態*")
                 calendar_list = gr.Dataframe(
                     headers=["時間", "病患姓名", "電話", "狀態", "備註"],
@@ -187,13 +205,13 @@ def calendar_tab_ui():
         view_btn.click(
             fetch_daily_appointments,
             inputs=[view_date_input],
-            outputs=[calendar_list, apt_ids_state],
+            outputs=[calendar_list, apt_ids_state, calendar_title],
         )
 
         view_patient_dropdown.change(
             fetch_patient_appointments,
             inputs=[view_patient_dropdown, view_date_input],
-            outputs=[calendar_list, apt_ids_state],
+            outputs=[calendar_list, apt_ids_state, calendar_title],
         )
 
         def on_row_select(evt: gr.SelectData, apt_ids):
@@ -215,7 +233,7 @@ def calendar_tab_ui():
         update_btn.click(
             update_selected_status,
             inputs=[selected_apt_id, new_status_dropdown, view_patient_dropdown, view_date_input],
-            outputs=[calendar_list, apt_ids_state, new_status_dropdown],
+            outputs=[calendar_list, apt_ids_state, new_status_dropdown, calendar_title],
         )
 
-    return patient_dropdown, calendar_list, view_date_input, apt_ids_state, view_patient_dropdown
+    return patient_dropdown, calendar_list, view_date_input, apt_ids_state, view_patient_dropdown, calendar_title
